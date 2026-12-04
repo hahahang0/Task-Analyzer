@@ -1,0 +1,30 @@
+{
+  "name": "task-brief-analyzer-chatgpt",
+  "version": "12.0.0",
+  "private": true,
+  "description": "Smart Academic Workspace V12: ChatGPT sign-in gateway",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build:siwc": "npm run build --workspace=@siwc/local",
+    "check": "node --check main.cjs && node --check preload.cjs && node --check renderer.js && node --check workspace.js && node --check converter.cjs && node --check draft-format.js"
+  },
+  "dependencies": {
+    "@siwc/local": "0.1.0",
+    "jspdf": "^4.2.1",
+    "mammoth": "^1.13.0",
+    "pdfjs-dist": "^3.11.174",
+    "tesseract.js": "^5.1.1",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "electron": "^42.11.4",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "workspaces": [
+    "vendor/sign-in-with-chatgpt-devkit/packages/local"
+  ]
+}
