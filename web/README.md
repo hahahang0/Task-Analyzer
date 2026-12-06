@@ -6,7 +6,7 @@ This is a separate browser implementation. The existing Electron app and its Cha
 
 - Reuses the existing HTML, CSS, renderer, workspace, draft formatting, and Python conversion algorithms.
 - Provides browser file selection, per-session processing jobs, download links, OCR, request limits, and cleanup of temporary files.
-- Makes document conversion available without signing in.
+- Keeps the Task Analyzer, File Converter, and OCR endpoints locked until a ChatGPT session is connected and plan use is authorized.
 - Keeps hosted ChatGPT authentication and AI requests disabled behind `ai-adapter.mjs` until OpenAI authorizes and configures the website integration. No API key or alternative AI provider is used.
 
 ## Local run
@@ -32,4 +32,4 @@ The free tier is for low-volume evaluation. Large PDFs, scanned files, office co
 
 ## Privacy and limitations
 
-Uploads are isolated by anonymous server session and job ID, not by permanent user accounts. Inputs are deleted after a completed conversion; output downloads expire after 15 minutes. Session/job state is in memory and disappears on restart. AI features currently show a clear unavailable message. The frontend retains the current application UI; mobile usability and document-output fidelity still require review on the target browsers.
+Uploads are isolated by anonymous server session and job ID, not by permanent user accounts. Inputs are deleted after a completed conversion; output downloads expire after 15 minutes. Session/job state is in memory and disappears on restart. Both document tools and AI features remain unavailable until the website ChatGPT integration is approved, configured, and connected. The desktop app's local sign-in does not unlock the website. Mobile usability and document-output fidelity still require review on the target browsers.

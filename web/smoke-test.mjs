@@ -21,7 +21,9 @@ const cookie = stateResponse.headers.getSetCookie()[0]?.split(';')[0];
 assert.ok(cookie);
 assert.equal(state.webMode, true);
 assert.equal(state.ai.enabled, false);
-pass('anonymous session receives isolated web state with AI disabled');
+assert.equal(state.session.status, 'disconnected');
+assert.equal(state.session.sharing, false);
+pass('anonymous session remains locked with AI disabled');
 
 const blockedAi = await fetch(`${base}/api/ai/generate`, {
   method: 'POST',
@@ -46,30 +48,18 @@ const upload = await fetch(`${base}/api/converter/run`, {
   headers: { cookie, origin: base, 'x-csrf-token': state.csrfToken },
   body: form,
 });
-if (upload.status !== 202) throw new Error(`Upload returned ${upload.status}: ${await upload.text()}`);
-const { jobId } = await upload.json();
+assert.equal(upload.status, 403);
+assert.equal((await upload.json()).error, 'chatgpt_authorization_required');
+pass('converter uploads stay locked until ChatGPT is authorized');
 
-let job;
-for (let attempt = 0; attempt < 60; attempt++) {
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  const response = await fetch(`${base}/api/jobs/${encodeURIComponent(jobId)}`, { headers: { cookie } });
-  assert.equal(response.status, 200);
-  job = await response.json();
-  if (job.status === 'completed' || job.status === 'failed') break;
-}
-assert.equal(job?.status, 'completed', JSON.stringify(job));
-assert.equal(job.results.length, 1);
-
-const download = await fetch(`${base}${job.results[0].downloadUrl}`, { headers: { cookie } });
-assert.equal(download.status, 200);
-assert.match(await download.text(), /Task Analyzer Web Smoke Test/);
-pass('PDF upload converts through the existing Python converter and downloads extracted text');
-
-const otherSession = await fetch(`${base}/api/state`);
-const otherCookie = otherSession.headers.getSetCookie()[0]?.split(';')[0];
-const isolated = await fetch(`${base}/api/jobs/${encodeURIComponent(jobId)}`, { headers: { cookie: otherCookie } });
-assert.equal(isolated.status, 404);
-pass('a second anonymous session cannot access the first session’s job');
+const ocr = await fetch(`${base}/api/ocr`, {
+  method: 'POST',
+  headers: { cookie, origin: base, 'x-csrf-token': state.csrfToken },
+  body: new FormData(),
+});
+assert.equal(ocr.status, 403);
+assert.equal((await ocr.json()).error, 'chatgpt_authorization_required');
+pass('OCR also stays locked until ChatGPT is authorized');
 
 console.log(checks.join('\n'));
 

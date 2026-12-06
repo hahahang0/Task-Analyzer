@@ -89,18 +89,29 @@ app.use('/api', (req, res, next) => {
 
 app.get('/api/state', (req, res) => {
   req.session.csrfToken ||= crypto.randomBytes(32).toString('base64url');
+  const auth = req.session.chatgptAuthorization;
+  const connected = auth?.connected === true && auth?.planUsageAuthorized === true;
   res.json({
     webMode: true,
     csrfToken: req.session.csrfToken,
     sdkAvailable: false,
     provider: 'chatgpt',
-    session: { status: 'disconnected', sharing: false },
+    session: { status: connected ? 'connected' : 'disconnected', sharing: connected },
     profiles: [], models: [], selectedModel: '',
     ai: aiStatus(),
   });
 });
 app.get('/api/ai/status', (_req, res) => res.json(aiStatus()));
 app.all('/api/ai/*path', (_req, res) => unavailable(res));
+
+function requireChatGPTAuthorization(req, res, next) {
+  const auth = req.session.chatgptAuthorization;
+  if (auth?.connected === true && auth?.planUsageAuthorized === true) return next();
+  return res.status(403).json({
+    error: 'chatgpt_authorization_required',
+    message: 'Connect and authorize ChatGPT before using document tools.',
+  });
+}
 
 const uploadLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false });
 const makeUpload = ({ maxFiles = MAX_FILES, fileFilter } = {}) => multer({
@@ -191,7 +202,7 @@ function startQueuedConversions() {
   }
 }
 
-app.post('/api/converter/run', uploadLimiter, startUpload, (req, res, next) => {
+app.post('/api/converter/run', requireChatGPTAuthorization, uploadLimiter, startUpload, (req, res, next) => {
   converterUpload.array('files', MAX_FILES)(req, res, async (uploadError) => {
     if (uploadError) return next(uploadError);
     const files = req.files || [];
@@ -241,7 +252,7 @@ app.post('/api/converter/run', uploadLimiter, startUpload, (req, res, next) => {
   });
 });
 
-app.get('/api/jobs/:jobId', (req, res) => {
+app.get('/api/jobs/:jobId', requireChatGPTAuthorization, (req, res) => {
   const job = jobs.get(req.params.jobId);
   if (!job || job.owner !== req.sessionID || job.expiresAt <= Date.now()) return res.status(404).json({ error: 'job_not_found' });
   res.json({
@@ -255,7 +266,7 @@ app.get('/api/jobs/:jobId', (req, res) => {
   });
 });
 
-app.get('/api/jobs/:jobId/files/:index', async (req, res, next) => {
+app.get('/api/jobs/:jobId/files/:index', requireChatGPTAuthorization, async (req, res, next) => {
   const job = jobs.get(req.params.jobId);
   const index = Number(req.params.index);
   if (!job || job.owner !== req.sessionID || job.status !== 'completed' || job.expiresAt <= Date.now() || !Number.isInteger(index) || !job.results[index]) {
@@ -267,7 +278,7 @@ app.get('/api/jobs/:jobId/files/:index', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-app.post('/api/ocr', uploadLimiter, startUpload, (req, res, next) => {
+app.post('/api/ocr', requireChatGPTAuthorization, uploadLimiter, startUpload, (req, res, next) => {
   ocrUpload.single('image')(req, res, async (uploadError) => {
     if (uploadError) return next(uploadError);
     try {

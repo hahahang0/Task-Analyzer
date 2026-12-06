@@ -3,7 +3,7 @@ const items=[['pdf-word','PDF → Word','Choose layout-preserving editable, visu
 let tool=items[0][0],files=[],busy=false;
 let unlocked=false;
 function view(v){if(v!=='home'&&!unlocked)v='home';for(const [id,name] of [['workspaceHome','home'],['converterView','converter'],['analyzerView','analyzer']])$(id).hidden=v!==name;$('homeNav').hidden=v==='home';const title=v==='analyzer'?'Task Analyzer':v==='converter'?'File Converter':'Overview';$('currentPageTitle').textContent=title;for(const b of document.querySelectorAll('.side-link'))b.classList.toggle('active',b.dataset.view===v);$('sidebar').classList.remove('open');$('menuToggle').setAttribute('aria-expanded','false');window.scrollTo(0,0);}
-window.addEventListener('workspace-connection',e=>{unlocked=!!e.detail;if(!unlocked)view('home');});api.getState().then(s=>{unlocked=!!(s.webMode||(s.session?.status==='connected'&&s.session.sharing&&s.selectedModel));}).catch(()=>{});
+window.addEventListener('workspace-connection',e=>{unlocked=!!e.detail;if(!unlocked)view('home');});api.getState().then(s=>{unlocked=!!(s.session?.status==='connected'&&s.session.sharing&&s.selectedModel);for(const b of document.querySelectorAll('.side-link')){b.disabled=!unlocked;b.setAttribute('aria-disabled',String(!unlocked));}}).catch(()=>{});
 $('homeNav').onclick=()=>view('home');$('openAnalyzer').onclick=()=>view('analyzer');$('openConverter').onclick=()=>view('converter');
 for(const b of document.querySelectorAll('.side-link'))b.onclick=()=>view(b.dataset.view);
 $('menuToggle').onclick=()=>{const open=$('sidebar').classList.toggle('open');$('menuToggle').setAttribute('aria-expanded',String(open));};
