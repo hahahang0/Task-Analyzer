@@ -5,13 +5,54 @@ const text=(id,v)=>$(id).textContent=String(v??'');
 function el(tag,value,cls){const n=document.createElement(tag);n.textContent=value??'';if(cls)n.className=cls;return n;}
 const timeout=(p,ms,label)=>{let t;return Promise.race([p,new Promise((_,r)=>t=setTimeout(()=>r(Error(label)),ms))]).finally(()=>clearTimeout(t));};
 function connected(){return state.session?.status==='connected'&&state.session?.sharing&&state.models?.length&&state.selectedModel;}
-function setState(s){state=s||{};const ok=!!connected(),toolsReady=ok;const provider='ChatGPT';text('connect',ok?provider+' connected':'Connect ChatGPT to unlock');text('gatewayStatus',ok?provider+' connected · '+state.selectedModel:'Connect and authorize ChatGPT to unlock the Task Analyzer and File Converter. Website sign-in is pending approval and configuration.');text('connectionBadge',ok?'● Connected':'● Connect ChatGPT');$('connectionBadge').classList.toggle('online',ok);text('lockHint',toolsReady?'Document tools available':'Locked until ChatGPT is connected');for(const [id,label] of [['openAnalyzer','Open Task Analyzer →'],['openConverter','Open File Converter →']]){$(id).disabled=!toolsReady;$(id).querySelector('b').textContent=toolsReady?label:'🔒 Connect ChatGPT to unlock';}$('dashboardDisconnect').disabled=!ok;$('signin').disabled=!!state.webMode;$('disconnect').disabled=!!state.webMode;for(const b of document.querySelectorAll('.side-link')){b.disabled=!toolsReady;b.setAttribute('aria-disabled',String(!toolsReady));}window.dispatchEvent(new CustomEvent('workspace-connection',{detail:toolsReady}));text('account',connected()?'Authorized ChatGPT account':'Website AI setup pending');const m=$('model'),old=m.value;m.replaceChildren();for(const v of state.models||[]){const o=el('option',v.displayName||v.slug);o.value=v.slug;m.append(o);}m.value=(state.models||[]).some(v=>v.slug===old)?old:state.selectedModel||m.options[0]?.value||'';}
+function setState(s){
+ state=s||{};
+ const ok=!!connected(),hasAccount=state.session?.status==='connected',toolsReady=ok,webMode=!!state.webMode,models=Array.isArray(state.models)?state.models:[];
+ const provider='ChatGPT';
+ text('connect',ok?provider+' connected':webMode?'About website access':'Connect ChatGPT to unlock');
+ text('gatewayStatus',ok?provider+' connected · '+state.selectedModel:webMode?'The hosted website needs its own OpenAI sign-in authorization; the desktop app’s local sign-in cannot be reused here.':'Connect and authorize ChatGPT to unlock the Task Analyzer and File Converter.');
+ text('connectionBadge',ok?'● Connected':webMode?'● AI unavailable':'● Disconnected');
+ $('connectionBadge').classList.toggle('online',ok);
+ text('lockHint',toolsReady?'Document tools available':'Locked until ChatGPT is connected');
+ for(const [id,label] of [['openAnalyzer','Open Task Analyzer →'],['openConverter','Open File Converter →']]){$(id).disabled=!toolsReady;$(id).querySelector('b').textContent=toolsReady?label:'🔒 Connect ChatGPT to unlock';}
+ $('dashboardDisconnect').disabled=!hasAccount;
+ $('dashboardDisconnect').hidden=webMode&&!hasAccount;
+ $('modelField').hidden=false;
+ $('model').disabled=webMode||models.length===0;
+ $('modelHelp').hidden=!webMode&&models.length>0;
+ text('modelHelp',webMode?'Models will become available after ChatGPT connection is configured.':models.length?'':'No models are available. Reconnect ChatGPT and refresh the model list.');
+ $('signin').hidden=false;
+ $('signin').disabled=false;
+ $('signin').title=webMode?'Show why website ChatGPT connection is not available yet':'';
+ $('disconnect').hidden=webMode&&!hasAccount;
+ for(const b of document.querySelectorAll('.side-link')){b.disabled=!toolsReady;b.setAttribute('aria-disabled',String(!toolsReady));}
+ window.dispatchEvent(new CustomEvent('workspace-connection',{detail:toolsReady}));
+ text('connectionIntro',webMode?'The hosted website is not connected to ChatGPT yet.':'Connect your authorized ChatGPT account.');
+ text('connectionFootnote',webMode?'No API key is required.':'Use your own authorized account. No API key is requested.');
+ text('account',ok?'Connected ChatGPT account':webMode?'Not connected':hasAccount?'Signed in, but ChatGPT plan use is not authorized':'Disconnected');
+ $('account').dataset.status=ok?'connected':'disconnected';
+ const m=$('model'),old=m.value;
+ m.replaceChildren();
+ if(!models.length){const option=el('option',webMode?'No models available yet':'No models available');option.value='';option.disabled=true;option.selected=true;m.append(option);}
+ for(const v of models){const o=el('option',v.displayName||v.slug);o.value=v.slug;m.append(o);}
+ m.value=models.some(v=>v.slug===old)?old:state.selectedModel||models[0]?.slug||'';
+}
 async function refresh(){try{setState(await timeout(api.getState(),20000,'Account refresh timed out.'));}catch(e){text('connstatus',e.message);}}
-function openConnection(){text('connstatus',state.webMode?'AI features are temporarily unavailable while approved website authentication is being configured.':state.sdkAvailable?'':'ChatGPT sign-in SDK missing. See setup-chatgpt.ps1 and README.');if(!$('settings').open)$('settings').showModal();}
+function openConnection(){text('connstatus',state.webMode?'Website AI setup pending.':state.sdkAvailable?'':'ChatGPT sign-in SDK missing. See setup-chatgpt.ps1 and README.');if(!$('settings').open)$('settings').showModal();}
+function showSignInNotice(){
+ const status=state.session?.status;
+ const message=status==='connected'
+  ?state.session?.sharing?'A ChatGPT account is already connected to this website.':'Your ChatGPT account is connected, but ChatGPT plan use is not authorized.'
+  :state.ai?.enabled===false?'ChatGPT sign-in is not available on this website right now. Please try again later.':'No ChatGPT account is connected. Please try again later.';
+ text('signinWarningText',message);
+ $('signinWarning').showModal();
+}
 $('openSDK').onclick=openConnection;$('connect').onclick=openConnection;
 $('dashboardDisconnect').onclick=async()=>{try{setState(await api.disconnect());}catch(e){text('gatewayStatus',e.message);}};
 $('close').onclick=()=>$('settings').close();
-$('signin').onclick=async()=>{try{$('signin').disabled=true;text('connstatus','Complete sign-in in your browser.');setState(await api.signIn({reconsent:state.session?.status==='connected'&&!state.session?.sharing}));text('connstatus',connected()?'Ready. Both tools are unlocked.':'Plan usage not authorized.');if(connected())$('settings').close();}catch(e){text('connstatus',e.message);}finally{$('signin').disabled=false;}};
+$('signin').onclick=async()=>{if(state.webMode){showSignInNotice();return;}try{$('signin').disabled=true;text('connstatus','Complete sign-in in your browser.');setState(await api.signIn({reconsent:state.session?.status==='connected'&&!state.session?.sharing}));text('connstatus',connected()?'Ready. Both tools are unlocked.':'Plan usage not authorized.');if(connected())$('settings').close();}catch(e){text('connstatus',e.message);}finally{$('signin').disabled=false;}};
+$('warningClose').onclick=()=>$('signinWarning').close();
+$('signinWarning').addEventListener('click',event=>{if(event.target===$('signinWarning'))$('signinWarning').close();});
 $('disconnect').onclick=async()=>{try{setState(await api.disconnect());}catch(e){text('connstatus',e.message);}};
 $('model').onchange=()=>api.setModel($('model').value).catch(e=>text('connstatus',e.message));api?.onState(setState);refresh();
 function addFiles(items){if(active||(!connected()&&!api.isWeb)||$('analyzerView').hidden)return;for(const f of items){if(!/\.(pdf|docx|txt|md|csv|png|jpe?g|webp)$/i.test(f.name)&&!/^image\/(png|jpeg|webp)$/.test(f.type)){text('status',`Unsupported file: ${f.name}`);continue;}if(f.size>30*1024*1024){text('status',`File too large: ${f.name} (30 MB limit)`);continue;}if(files.length>=15){text('status','Maximum 15 files per case.');break;}files.push({f,url:f.type.startsWith('image/')?URL.createObjectURL(f):null});}drawFiles();}
